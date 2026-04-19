@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Signal Repeater Simulation</title>
+<style>
+  :root{
+    --bg:#050607;
+    --panel:#0b0c0d;
+    --line:#c8b1b2;
+    --line-soft:rgba(200,177,178,.35);
+    --accent:#8ceff3;
+    --accent-soft:rgba(140,239,243,.22);
+    --danger:#e88b8b;
+    --danger-soft:rgba(232,139,139,.18);
+    --text:#e7d3d0;
+    --muted:#8fa1a5;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    min-height:100vh;
+    background:
+      radial-gradient(circle at center, rgba(255,255,255,.02) 0 1px, transparent 1px 100%),
+      linear-gradient(180deg, #040505 0%, #070809 100%);
+    background-size: 8px 8px, auto;
+    color:var(--text);
+    font-family: Consolas, Monaco, 'Courier New', monospace;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:16px;
+  }
+  .frame{
+    width:min(1180px, 100%);
+    border:2px solid var(--line-soft);
+    background:rgba(0,0,0,.82);
+    box-shadow:0 0 0 2px rgba(255,255,255,.03) inset, 0 0 40px rgba(0,0,0,.45);
+    padding:14px;
+  }
+  .topbar{
+    display:grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap:12px;
+    margin-bottom:12px;
+  }
+  .panel{
+    border:2px solid var(--line);
+    background:var(--panel);
+    position:relative;
+    overflow:hidden;
+  }
+  .panel::before{
+    content:"";
+    position:absolute; inset:0;
+    background:repeating-linear-gradient(
+      180deg,
+      rgba(255,255,255,.03) 0 1px,
+      transparent 1px 4px
+    );
+    pointer-events:none;
+    mix-blend-mode:screen;
+    opacity:.35;
+  }
+  .header{
+    border-bottom:2px solid var(--line);
+    text-align:center;
+    letter-spacing:2px;
+    font-weight:700;
+    padding:6px 8px;
+    font-size:14px;
+  }
+  .timer-box .value,
+  .round-box .value,
+  .status-box .value{
+    font-size:clamp(28px,4vw,58px);
+    text-align:center;
+    color:var(--danger);
+    padding:14px 10px;
+    letter-spacing:4px;
+    text-shadow:0 0 8px rgba(232,139,139,.2);
+  }
+  .round-box .value{color:var(--accent); text-shadow:0 0 8px rgba(140,239,243,.2)}
+  .status-box .value{font-size:18px; padding:28px 10px; color:var(--text); letter-spacing:2px}
+
+  .main{
+    display:grid;
+    grid-template-columns: minmax(0, 2.25fr) minmax(280px, .95fr);
+    gap:14px;
+  }
+  .game-wrap{padding:10px 10px 14px}
+  .grid-area{
+    position:relative;
+    border:2px solid var(--line-soft);
+    padding:20px 18px 18px;
+    min-height:580px;
+  }
+  .col-labels{
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:12px;
+    margin:0 18px 12px;
+    color:var(--muted);
+    font-size:12px;
+    letter-spacing:1px;
+    text-align:center;
+  }
+  .grid{
+    position:relative;
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:12px;
+    padding:0 18px 8px;
+  }
+  .col{
+    display:grid;
+    grid-template-rows:repeat(5,1fr);
+    gap:12px;
+    position:relative;
+    padding:6px 2px;
+    border-radius:12px;
+  }
+  .col.current{
+    outline:2px solid rgba(140,239,243,.45);
+    outline-offset:4px;
+    background:linear-gradient(180deg, rgba(140,239,243,.04), rgba(140,239,243,.01));
+  }
+  .dot{
+    width:min(92px, 100%);
+    aspect-ratio:1;
+    border-radius:50%;
+    justify-self:center;
+    border:2px solid rgba(232,139,139,.24);
+    background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.015), rgba(0,0,0,.15) 65%);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.02);
+    position:relative;
+    transition:transform .08s linear, box-shadow .08s linear, border-color .08s linear, background .08s linear;
+  }
+  .dot.active{
+    border-color:rgba(140,239,243,.72);
+    background:
+      radial-gradient(circle at 30% 30%, rgba(255,255,255,.12), transparent 35%),
+      radial-gradient(circle at center, rgba(140,239,243,.95), rgba(140,239,243,.8) 55%, rgba(140,239,243,.45) 73%, rgba(0,0,0,.25) 100%);
+    box-shadow:0 0 18px rgba(140,239,243,.28), inset 0 0 22px rgba(255,255,255,.08);
+  }
+  .dot.preview{
+    transform:scale(1.06);
+    border-color:rgba(255,255,255,.8);
+    box-shadow:0 0 0 2px rgba(255,255,255,.05), 0 0 10px rgba(255,255,255,.1);
+  }
+  .dot.locked::after,
+  .dot.preview::after{
+    content:"";
+    position:absolute;
+    inset:-8px;
+    border:1px dashed rgba(255,255,255,.28);
+    border-radius:50%;
+    pointer-events:none;
+  }
+
+  .controls{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    margin-top:16px;
+    padding:14px 12px 0;
+    border-top:2px solid var(--line-soft);
+    color:var(--muted);
+    font-size:13px;
+    letter-spacing:.5px;
+    flex-wrap:wrap;
+  }
+  .buttons{display:flex; gap:10px; flex-wrap:wrap}
+  button{
+    background:#0a0d0e;
+    color:var(--text);
+    border:2px solid var(--line);
+    padding:10px 14px;
+    font:inherit;
+    letter-spacing:1px;
+    cursor:pointer;
+  }
+  button:hover{border-color:var(--accent)}
+
+  .sidebar{padding:10px}
+  .digits{
+    padding:12px;
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:12px;
+  }
+  .digit{
+    min-height:72px;
+    border:2px solid var(--line);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#e7d3d0;
+    font-size:30px;
+  }
+  .attempts{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:10px;
+    padding:14px;
+  }
+  .attempt{
+    height:52px;
+    border:2px solid var(--line);
+    background:rgba(255,255,255,.02);
+  }
+  .attempt.done{background:var(--accent-soft); border-color:var(--accent)}
+  .attempt.fail{background:var(--danger-soft); border-color:var(--danger)}
+  .log{
+    padding:14px;
+    min-height:140px;
+    color:var(--muted);
+    font-size:13px;
+    line-height:1.45;
+  }
+  .log strong{color:var(--text)}
+  .footer-note{margin-top:8px; font-size:12px; color:var(--muted)}
+
+  @media (max-width: 900px){
+    .main{grid-template-columns:1fr}
+    .grid-area{min-height:auto}
+    .dot{width:min(72px,100%)}
+  }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <div class="topbar">
+      <section class="panel timer-box">
+        <div class="header">CONNECTION TIMEOUT</div>
+        <div class="value" id="timerText">02:00</div>
+      </section>
+      <section class="panel round-box">
+        <div class="header">ACCESS ATTEMPTS</div>
+        <div class="value" id="roundText">0 / 4</div>
+      </section>
+      <section class="panel status-box">
+        <div class="header">STATUS</div>
+        <div class="value" id="statusText">PRESS START</div>
+      </section>
+    </div>
+
+    <div class="main">
+      <section class="panel game-wrap">
+        <div class="header">SIGNAL REPEATER</div>
+        <div class="grid-area">
+          <div class="col-labels">
+            <div>01</div><div>02</div><div>03</div><div>04</div><div>05</div><div>06</div>
+          </div>
+          <div class="grid" id="grid"></div>
+          <div class="controls">
+            <div>
+              <strong>Controls:</strong> Up / Down to choose row, Enter to lock column. You get 6 incorrect guesses total.
+            </div>
+            <div class="buttons">
+              <button id="startBtn">START</button>
+              <button id="resetBtn">RESET</button>
+            </div>
+          </div>
+          <div class="footer-note">Pattern flashes twice in roughly 2 seconds. Repeat it column by column. Complete 4 rounds before time runs out.</div>
+        </div>
+      </section>
+
+      <aside>
+        <section class="panel">
+          <div class="header">DECYPHERED DIGITS</div>
+          <div class="digits">
+            <div class="digit">1</div><div class="digit">2</div><div class="digit">3</div>
+            <div class="digit">4</div><div class="digit">5</div><div class="digit">6</div>
+            <div class="digit">7</div><div class="digit">8</div><div class="digit">9</div>
+            <div class="digit">*</div><div class="digit">0</div><div class="digit">#</div>
+          </div>
+        </section>
+        <section class="panel" style="margin-top:14px;">
+          <div class="header">SCRAMBLE COUNTDOWN</div>
+          <div class="attempts" id="attempts"></div>
+        </section>
+        <section class="panel" style="margin-top:14px;">
+          <div class="header">SYSTEM LOG</div>
+          <div class="log" id="log"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const COLS = 6;
+  const ROWS = 5;
+  const TOTAL_ROUNDS = 4;
+  const TOTAL_TIME = 120; // seconds
+  const MAX_MISTAKES = 6;
+
+  const gridEl = document.getElementById('grid');
+  const timerText = document.getElementById('timerText');
+  const roundText = document.getElementById('roundText');
+  const statusText = document.getElementById('statusText');
+  const logEl = document.getElementById('log');
+  const attemptsEl = document.getElementById('attempts');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  let cells = [];
+  let cols = [];
+  let round = 0;
+  let mistakes = 0;
+  let timeLeft = TOTAL_TIME;
+  let timerId = null;
+  let gameStarted = false;
+  let acceptingInput = false;
+  let showingPattern = false;
+  let currentCol = 0;
+  let previewRow = 0;
+  let targetPattern = [];
+  let lockedPattern = Array(COLS).fill(null);
+  let ended = false;
+
+  function buildGrid(){
+    gridEl.innerHTML = '';
+    cells = Array.from({ length: COLS }, () => Array(ROWS).fill(null));
+    cols = [];
+    for(let c = 0; c < COLS; c++){
+      const col = document.createElement('div');
+      col.className = 'col';
+      cols.push(col);
+      for(let r = 0; r < ROWS; r++){
+        const dot = document.createElement('div');
+        dot.className = 'dot';
+        col.appendChild(dot);
+        cells[c][r] = dot;
+      }
+      gridEl.appendChild(col);
+    }
+  }
+
+  function buildAttempts(){
+    attemptsEl.innerHTML = '';
+    for(let i = 0; i < MAX_MISTAKES; i++){
+      const box = document.createElement('div');
+      box.className = 'attempt';
+      if(i < mistakes) box.classList.add('fail');
+      attemptsEl.appendChild(box);
+    }
+  }
+
+  function formatTime(sec){
+    const m = Math.floor(sec / 60).toString().padStart(2, '0');
+    const s = (sec % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function updateTimer(){
+    timerText.textContent = formatTime(timeLeft);
+  }
+
+  function setStatus(text){
+    statusText.textContent = text;
+  }
+
+  function log(html){
+    logEl.innerHTML = html;
+  }
+
+  function clearBoard(){
+    for(let c = 0; c < COLS; c++){
+      for(let r = 0; r < ROWS; r++){
+        cells[c][r].className = 'dot';
+      }
+      cols[c].classList.remove('current');
+    }
+  }
+
+  function renderBoard(showTargets = false){
+    clearBoard();
+
+    if(showTargets){
+      for(let c = 0; c < COLS; c++){
+        cells[c][targetPattern[c]].classList.add('active');
+      }
+      return;
+    }
+
+    for(let c = 0; c < COLS; c++){
+      if(lockedPattern[c] !== null){
+        cells[c][lockedPattern[c]].classList.add('active', 'locked');
+      }
+    }
+
+    if(acceptingInput && currentCol < COLS){
+      cols[currentCol].classList.add('current');
+      const activePreviewCell = cells[currentCol][previewRow];
+      if(!activePreviewCell.classList.contains('active')) {
+        activePreviewCell.classList.add('preview');
+      } else {
+        activePreviewCell.classList.add('preview');
+      }
+    }
+  }
+
+  function randPattern(){
+    return Array.from({length: COLS}, () => Math.floor(Math.random() * ROWS));
+  }
+
+  function sleep(ms){
+    return new Promise(r => setTimeout(r, ms));
+  }
+
+  async function showPatternSequence(){
+    showingPattern = true;
+    acceptingInput = false;
+    setStatus('MEMORISE');
+    log('<strong>Signal detected.</strong><br>Watch the pattern flash twice, then repeat it column by column.');
+
+    renderBoard(false);
+    await sleep(250);
+
+    for(let i = 0; i < 2; i++){
+      renderBoard(true);
+      await sleep(550);
+      renderBoard(false);
+      await sleep(i === 1 ? 250 : 350);
+    }
+
+    showingPattern = false;
+    acceptingInput = true;
+    currentCol = 0;
+    previewRow = 0;
+    setStatus('INPUT');
+    log('<strong>Input mode active.</strong><br>Use <strong>Up</strong> / <strong>Down</strong> and press <strong>Enter</strong> to lock each column.');
+    renderBoard(false);
+  }
+
+  async function nextRound(){
+    if(ended) return;
+    lockedPattern = Array(COLS).fill(null);
+    targetPattern = randPattern();
+    currentCol = 0;
+    previewRow = 0;
+    await showPatternSequence();
+  }
+
+  function markRoundComplete(){
+    round += 1;
+    roundText.textContent = `${round} / ${TOTAL_ROUNDS}`;
+    buildAttempts();
+    if(round >= TOTAL_ROUNDS){
+      ended = true;
+      acceptingInput = false;
+      clearInterval(timerId);
+      renderBoard(false);
+      setStatus('ACCESS GRANTED');
+      log('<strong>Access granted.</strong><br>You completed all 4 signal repeater rounds within the time limit.');
+      return;
+    }
+    setStatus('ROUND CLEAR');
+    log(`<strong>Round ${round} cleared.</strong><br>Preparing next signal pattern...`);
+    setTimeout(() => nextRound(), 800);
+  }
+
+  function failRound(){
+    mistakes += 1;
+    buildAttempts();
+
+    if(currentCol < COLS && lockedPattern[currentCol] !== null){
+      const wrongRow = lockedPattern[currentCol];
+      const wrongCell = cells[currentCol][wrongRow];
+      wrongCell.classList.remove('active', 'locked', 'preview');
+      wrongCell.classList.add('wrong');
+    }
+
+    if(mistakes >= MAX_MISTAKES){
+      acceptingInput = false;
+      ended = true;
+      clearInterval(timerId);
+      setStatus('ACCESS DENIED');
+      log('<strong>Incorrect pattern.</strong><br>You used all 6 incorrect guesses. Press reset to try again.');
+      return;
+    }
+
+    lockedPattern[currentCol] = null;
+    setStatus('STRIKE');
+    log(`<strong>Incorrect guess.</strong><br>Strike ${mistakes} / ${MAX_MISTAKES}. Same pattern remains active.`);
+    acceptingInput = true;
+    renderBoard(false);
+  }
+
+  function timeout(){
+    acceptingInput = false;
+    ended = true;
+    clearInterval(timerId);
+    renderBoard(false);
+    setStatus('TIMEOUT');
+    log('<strong>Connection timed out.</strong><br>You ran out of time before completing all 4 rounds.');
+  }
+
+  function startTimer(){
+    clearInterval(timerId);
+    timerId = setInterval(() => {
+      if(ended) return;
+      timeLeft -= 1;
+      updateTimer();
+      if(timeLeft <= 0){
+        timeLeft = 0;
+        updateTimer();
+        timeout();
+      }
+    }, 1000);
+  }
+
+  function startGame(){
+    round = 0;
+    mistakes = 0;
+    timeLeft = TOTAL_TIME;
+    gameStarted = true;
+    ended = false;
+    roundText.textContent = `0 / ${TOTAL_ROUNDS}`;
+    updateTimer();
+    buildAttempts();
+    startTimer();
+    nextRound();
+  }
+
+  function resetGame(){
+    clearInterval(timerId);
+    round = 0;
+    mistakes = 0;
+    timeLeft = TOTAL_TIME;
+    gameStarted = false;
+    acceptingInput = false;
+    showingPattern = false;
+    currentCol = 0;
+    previewRow = 0;
+    ended = false;
+    targetPattern = [];
+    lockedPattern = Array(COLS).fill(null);
+    roundText.textContent = `0 / ${TOTAL_ROUNDS}`;
+    updateTimer();
+    buildAttempts();
+    clearBoard();
+    setStatus('PRESS START');
+    log('<strong>Awaiting signal.</strong><br>Press Start to begin the 2 minute sequence.');
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if(!acceptingInput || ended || showingPattern) return;
+    if(['ArrowUp','ArrowDown','Enter'].includes(e.key)) e.preventDefault();
+
+    if(e.key === 'ArrowUp'){
+      previewRow = (previewRow - 1 + ROWS) % ROWS;
+      renderBoard(false);
+    }
+    if(e.key === 'ArrowDown'){
+      previewRow = (previewRow + 1) % ROWS;
+      renderBoard(false);
+    }
+    if(e.key === 'Enter'){
+      lockedPattern[currentCol] = previewRow;
+      renderBoard(false);
+
+      if(previewRow !== targetPattern[currentCol]){
+        failRound();
+        return;
+      }
+
+      currentCol += 1;
+      if(currentCol >= COLS){
+        acceptingInput = false;
+        setTimeout(() => markRoundComplete(), 240);
+      } else {
+        previewRow = 0;
+        renderBoard(false);
+      }
+    }
+  });
+
+  startBtn.addEventListener('click', () => {
+    if(showingPattern || acceptingInput) return;
+    startGame();
+  });
+  resetBtn.addEventListener('click', resetGame);
+
+  buildGrid();
+  resetGame();
+})();
+</script>
+</body>
+</html>
